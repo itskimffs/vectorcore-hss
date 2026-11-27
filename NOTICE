@@ -27,6 +27,13 @@ Modifications in this fork (itskimffs, 2026-11); each modified file carries a no
   identities they stay tel:<msisdn> and sip:<msisdn>@<domain>
   (internal/ims/shprofile.go, internal/diameter/sh/udr.go,
   internal/diameter/zh/guss.go, internal/diameter/zh/mar.go)
+- Cx: SIP Digest (TS 33.203 Annex N, TS 29.229 SIP-Digest-Authenticate) for
+  an IMS subscriber without a SIM, such as a WebRTC client: its own private
+  identity and HA1 (from a password the API takes in and does not store),
+  answered in MAR, checked against the private identity in MAR and UAR, and
+  found by it in SAR; AKA is unchanged. API and web UI fields for it
+  (internal/models, internal/diameter/cx, internal/ims/shprofile.go,
+  internal/api/ims_subscriber.go, web/src/pages/IMSSubscribers.jsx, api.md)
 
 The fork's earlier Rx change (no PCC rule for AF signalling) is now in
 upstream itself, as commit c13d1ae.

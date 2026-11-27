@@ -1,4 +1,4 @@
-// Modified by itskimffs (2026-11), see NOTICE: Sh repository data in the web UI.
+// Modified by itskimffs (2026-11), see NOTICE: Sh repository data in the web UI; SIP Digest for subscribers without a SIM.
 import React, { useState, useEffect, lazy, Suspense } from 'react'
 import { Plus, Pencil, Trash2, Search, RefreshCw, Phone, ChevronUp, ChevronDown, ChevronsUpDown, Database } from 'lucide-react'
 import { useSort } from '../hooks/useSort.js'
@@ -255,10 +255,16 @@ function IMSModal({ row, onClose, onSaved, subscriberList, ifcProfiles }) {
     imsi: row.imsi || '',
     msisdn: row.msisdn || '',
     ifc_profile_id: row.ifc_profile_id != null ? String(row.ifc_profile_id) : '',
+    digest: !!row.impi,
+    impi: row.impi || '',
+    password: '',
   } : {
     imsi: '',
     msisdn: '',
     ifc_profile_id: '',
+    digest: false,
+    impi: '',
+    password: '',
   })
   const [saving, setSaving] = useState(false)
   const { requestClose: guardedClose, confirming, confirmDiscard, cancelDiscard } = useConfirmClose(dirty, onClose)
@@ -301,7 +307,17 @@ function IMSModal({ row, onClose, onSaved, subscriberList, ifcProfiles }) {
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (!form.imsi) {
+    if (form.digest) {
+      if (!form.impi.includes('@')) {
+        toast.error('Validation', 'Private identity must be user@realm')
+        return
+      }
+      // A new subscriber, or a new private identity, needs a password: the HA1 covers both.
+      if (!form.password && (!isEdit || form.impi !== (row.impi || ''))) {
+        toast.error('Validation', 'Password is required')
+        return
+      }
+    } else if (!form.imsi) {
       toast.error('Validation', 'IMSI / MSISDN is required — select a subscriber above')
       return
     }
@@ -317,8 +333,12 @@ function IMSModal({ row, onClose, onSaved, subscriberList, ifcProfiles }) {
     try {
       const payload = {
         msisdn: form.msisdn,
-        imsi: form.imsi,
+        ...(form.digest ? {} : { imsi: form.imsi }),
         ...(form.ifc_profile_id !== '' && { ifc_profile_id: parseInt(form.ifc_profile_id, 10) }),
+        // SIP Digest: the HSS keeps impi and HA1 when they are left out, and turns the password into HA1.
+        ...(form.digest && { impi: form.impi.trim() }),
+        ...(form.digest && form.password && { digest_password: form.password }),
+        ...(!form.digest && isEdit && row.impi && { impi: '' }),
       }
       if (isEdit) {
         await updateIMSSubscriber(row.ims_subscriber_id, payload)
@@ -342,6 +362,36 @@ function IMSModal({ row, onClose, onSaved, subscriberList, ifcProfiles }) {
         <div className="modal-body">
 
           <div style={SECTION_STYLE}>Identity</div>
+          <div className="form-group">
+            <label className="form-label" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input type="checkbox" checked={form.digest} onChange={e => set('digest', e.target.checked)} />
+              SIP Digest (no SIM, such as a WebRTC client)
+            </label>
+          </div>
+          {form.digest ? (
+            <>
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label">MSISDN <span style={{ color: 'var(--danger)' }}>*</span></label>
+                  <input className="input mono" value={form.msisdn} onChange={e => set('msisdn', e.target.value)} placeholder="15550100101" />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Private identity (IMPI) <span style={{ color: 'var(--danger)' }}>*</span></label>
+                  <input className="input mono" value={form.impi} onChange={e => set('impi', e.target.value)}
+                    placeholder="15550100101@ims.mnc001.mcc001.3gppnetwork.org" />
+                </div>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Password {!isEdit && <span style={{ color: 'var(--danger)' }}>*</span>}</label>
+                <input className="input mono" type="password" autoComplete="new-password" value={form.password}
+                  onChange={e => set('password', e.target.value)}
+                  placeholder={isEdit && row.impi ? 'Leave empty to keep the current one' : ''} />
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                  Stored only as HA1 = MD5(impi:realm:password), the realm being the domain of the private identity.
+                </div>
+              </div>
+            </>
+          ) : (
           <div className="form-row">
             <div className="form-group">
               <label className="form-label">IMSI / MSISDN <span style={{ color: 'var(--danger)' }}>*</span></label>
@@ -366,6 +416,7 @@ function IMSModal({ row, onClose, onSaved, subscriberList, ifcProfiles }) {
               />
             </div>
           </div>
+          )}
           <div className="form-group">
             <label className="form-label">IFC Profile <span style={{ color: 'var(--danger)' }}>*</span></label>
             <select

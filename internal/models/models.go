@@ -1,4 +1,4 @@
-// Modified by itskimffs (2026-11), see NOTICE: Sh repository data.
+// Modified by itskimffs (2026-11), see NOTICE: Sh repository data.; SIP Digest for subscribers without a SIM.
 // This file is part of vectorcore-hss, licensed under the Apache License,
 // Version 2.0 (see LICENSE).
 
@@ -332,9 +332,21 @@ type IMSSubscriber struct {
 	SCSCFPeer          *string    `gorm:"column:scscf_peer;size:512"                         json:"scscf_peer,omitempty"`
 	SHTemplatePath     *string    `gorm:"column:sh_template_path;size:512"                   json:"sh_template_path,omitempty"`
 	LastModified       string     `gorm:"column:last_modified;size:100"                      json:"last_modified,omitempty"`
+	// SIP Digest (TS 33.203 Annex N, TS 29.228 §6.3.10) for a subscriber without a SIM, such as a WebRTC client: its
+	// own private identity (user@realm) and HA1 = MD5(impi ":" realm ":" password), the realm being the IMPI's domain.
+	// Cx MAR answers SIP Digest when the Public-Identity's subscriber has both and the User-Name is this IMPI;
+	// everyone else keeps AKA. DigestPassword is only taken in by the API, which turns it into DigestHA1.
+	IMPI           *string `gorm:"column:impi;size:255;uniqueIndex" json:"impi,omitempty"`
+	DigestHA1      *string `gorm:"column:digest_ha1;size:32"       json:"digest_ha1,omitempty"`
+	DigestPassword string  `gorm:"-"                               json:"digest_password,omitempty"`
 }
 
 func (IMSSubscriber) TableName() string { return "ims_subscriber" }
+
+// UsesSIPDigest is true for a subscriber that registers with SIP Digest instead of AKA.
+func (s *IMSSubscriber) UsesSIPDigest() bool {
+	return s.IMPI != nil && *s.IMPI != "" && s.DigestHA1 != nil && *s.DigestHA1 != ""
+}
 
 // ── SH_REPOSITORY_DATA ────────────────────────────────────────────────────────
 

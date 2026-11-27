@@ -1,3 +1,7 @@
+// Modified by itskimffs (2026-11), see NOTICE: SIP Digest for subscribers without a SIM.
+// This file is part of vectorcore-hss, licensed under the Apache License,
+// Version 2.0 (see LICENSE).
+
 package cx
 
 import (
@@ -29,8 +33,15 @@ func (h *Handlers) SAR(conn diam.Conn, msg *diam.Message) (*diam.Message, error)
 	// Normalize and try lookup by UserName (IMSI) first, then PublicIdentity (MSISDN).
 	imsi := normalizeIMSI(string(sar.UserName))
 	msisdn := normalizeMSISDN(string(sar.PublicIdentity))
-	sub, err := h.store.GetIMSSubscriberByIMSI(ctx, imsi)
+	var sub *models.IMSSubscriber
+	var err error
 	identity := imsi
+	// A SIP Digest subscriber's IMPI is no IMSI: take it by the public identity when the IMPI is its own.
+	if bySub, e := h.store.GetIMSSubscriberByMSISDN(ctx, msisdn); e == nil && bySub.IMPI != nil && *bySub.IMPI != "" && *bySub.IMPI == string(sar.UserName) {
+		sub, identity = bySub, *bySub.IMPI
+	} else {
+		sub, err = h.store.GetIMSSubscriberByIMSI(ctx, imsi)
+	}
 	if err == repository.ErrNotFound {
 		identity = msisdn
 		sub, err = h.store.GetIMSSubscriberByMSISDN(ctx, msisdn)

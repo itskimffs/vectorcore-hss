@@ -1,3 +1,7 @@
+// Modified by itskimffs (2026-11), see NOTICE: SIP Digest for subscribers without a SIM.
+// This file is part of vectorcore-hss, licensed under the Apache License,
+// Version 2.0 (see LICENSE).
+
 package cx
 
 import (
@@ -12,6 +16,7 @@ import (
 
 	"github.com/svinson1121/vectorcore-hss/internal/crypto"
 	"github.com/svinson1121/vectorcore-hss/internal/diameter/avputil"
+	"github.com/svinson1121/vectorcore-hss/internal/models"
 	"github.com/svinson1121/vectorcore-hss/internal/repository"
 )
 
@@ -24,6 +29,11 @@ func (h *Handlers) MAR(conn diam.Conn, msg *diam.Message) (*diam.Message, error)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+
+	// A subscriber without a SIM (SIP Digest) is found by its public identity; its private identity is its own.
+	if sub, err := h.store.GetIMSSubscriberByMSISDN(ctx, normalizeMSISDN(string(mar.PublicIdentity))); err == nil && sub.UsesSIPDigest() {
+		return h.marDigest(msg, &mar, sub)
+	}
 
 	imsi := normalizeIMSI(string(mar.UserName))
 
@@ -97,6 +107,47 @@ func (h *Handlers) MAR(conn diam.Conn, msg *diam.Message) (*diam.Message, error)
 			diam.NewAVP(avpSIPAuthorization, avp.Mbit|avp.Vbit, Vendor3GPP, datatype.OctetString(v.XRES)),
 			diam.NewAVP(avpConfidentialityKey, avp.Mbit|avp.Vbit, Vendor3GPP, datatype.OctetString(v.CK)),
 			diam.NewAVP(avpIntegrityKey, avp.Mbit|avp.Vbit, Vendor3GPP, datatype.OctetString(v.IK)),
+		},
+	})
+	ans.NewAVP(avp.ResultCode, avp.Mbit, 0, datatype.Unsigned32(diam.Success))
+	return ans, nil
+}
+
+// marDigest answers a MAR for a SIP Digest subscriber (TS 29.228 §6.3.10, TS 29.229 §6.3.36): the scheme "SIP Digest"
+// and SIP-Digest-Authenticate with the realm, MD5, qop auth and HA1. The S-CSCF makes the nonce and checks the
+// response itself. The User-Name must be the subscriber's own IMPI, or anyone could take its public identity.
+func (h *Handlers) marDigest(msg *diam.Message, mar *MAR, sub *models.IMSSubscriber) (*diam.Message, error) {
+	impi := *sub.IMPI
+	if string(mar.UserName) != impi {
+		h.log.Warn("cx: MAR private identity does not match", zap.String("user", string(mar.UserName)), zap.String("msisdn", sub.MSISDN))
+		return avputil.ConstructFailureAnswer(msg, mar.SessionID, h.originHost, h.originRealm, DiameterErrorIdentitiesNotMatch), nil
+	}
+	if mar.SIPAuthDataItem != nil {
+		switch s := string(mar.SIPAuthDataItem.SIPAuthenticationScheme); {
+		case s == "", strings.EqualFold(s, "unknown"), strings.EqualFold(s, schemeSIPDigest),
+			strings.EqualFold(s, "Digest-MD5"), strings.EqualFold(s, "Digest"):
+		default:
+			h.log.Warn("cx: MAR scheme not for a SIP Digest subscriber", zap.String("scheme", s), zap.String("msisdn", sub.MSISDN))
+			return avputil.ConstructFailureAnswer(msg, mar.SessionID, h.originHost, h.originRealm, DiameterErrorAuthSchemeNotSupported), nil
+		}
+	}
+	realm := impi[strings.LastIndexByte(impi, '@')+1:]
+
+	h.log.Debug("cx: MAR SIP Digest", zap.String("impi", impi))
+	ans := buildCxAnswer(msg, mar.SessionID, h.originHost, h.originRealm)
+	ans.NewAVP(avp.UserName, avp.Mbit, 0, datatype.UTF8String(mar.UserName))
+	ans.NewAVP(avpPublicIdentity, avp.Mbit|avp.Vbit, Vendor3GPP, datatype.UTF8String(mar.PublicIdentity))
+	ans.NewAVP(avpSIPNumberAuthItems, avp.Mbit|avp.Vbit, Vendor3GPP, datatype.Unsigned32(1))
+	ans.NewAVP(avpSIPAuthDataItem, avp.Mbit|avp.Vbit, Vendor3GPP, &diam.GroupedAVP{
+		AVP: []*diam.AVP{
+			diam.NewAVP(avpSIPItemNumber, avp.Mbit|avp.Vbit, Vendor3GPP, datatype.Unsigned32(0)),
+			diam.NewAVP(avpSIPAuthenticationScheme, avp.Mbit|avp.Vbit, Vendor3GPP, datatype.UTF8String(schemeSIPDigest)),
+			diam.NewAVP(avpSIPDigestAuthenticate, avp.Mbit|avp.Vbit, Vendor3GPP, &diam.GroupedAVP{AVP: []*diam.AVP{
+				diam.NewAVP(avpDigestRealm, avp.Mbit, 0, datatype.UTF8String(realm)),
+				diam.NewAVP(avpDigestAlgorithm, avp.Mbit, 0, datatype.UTF8String("MD5")),
+				diam.NewAVP(avpDigestQoP, avp.Mbit, 0, datatype.UTF8String("auth")),
+				diam.NewAVP(avpDigestHA1, avp.Mbit, 0, datatype.UTF8String(*sub.DigestHA1)),
+			}}),
 		},
 	})
 	ans.NewAVP(avp.ResultCode, avp.Mbit, 0, datatype.Unsigned32(diam.Success))
