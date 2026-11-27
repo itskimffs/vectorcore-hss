@@ -61,9 +61,20 @@ func renderTemplate(sub *models.IMSSubscriber, ifc *models.IFCProfile, mcc, mnc 
 	out = strings.ReplaceAll(out, "{mnc}", NormalizeMNC(mnc))
 	if sub.IMSI != nil {
 		out = strings.ReplaceAll(out, "{imsi}", *sub.IMSI)
+	} else {
+		// A subscriber without an IMSI (SIP Digest) has no IMSI-derived identity: leave those identities out rather
+		// than hand the S-CSCF a literal "{imsi}".
+		out = imsiIdentityRE.ReplaceAllStringFunc(out, func(block string) string {
+			if strings.Contains(block, "{imsi}") {
+				return ""
+			}
+			return block
+		})
 	}
 	return out
 }
+
+var imsiIdentityRE = regexp.MustCompile(`(?s)[ \t]*<PublicIdentity>.*?</PublicIdentity>[ \t]*\r?\n?`)
 
 var identityRE = regexp.MustCompile(`(?s)<PublicIdentity>.*?<Identity>\s*([^<]*?)\s*</Identity>`)
 

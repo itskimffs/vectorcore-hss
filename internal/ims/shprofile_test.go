@@ -122,3 +122,38 @@ func TestBuildShUserDataIdentitiesWithoutIFC(t *testing.T) {
 		t.Fatalf("IFC content or the IMSI identity without Data-Reference 13: %s", got)
 	}
 }
+
+func TestBuildCxUserDataLeavesOutIMSIIdentityWithoutIMSI(t *testing.T) {
+	impi := "15550100001@ims.mnc001.mcc001.3gppnetwork.org"
+	sub := &models.IMSSubscriber{MSISDN: "15550100001", IMPI: &impi}
+	ifc := &models.IFCProfile{XMLData: `<PublicIdentity><Identity>sip:+{msisdn}@ims.mnc{mnc}.mcc{mcc}.3gppnetwork.org</Identity></PublicIdentity>
+<PublicIdentity><Identity>tel:+{msisdn}</Identity></PublicIdentity>
+<PublicIdentity><Identity>sip:{imsi}@ims.mnc{mnc}.mcc{mcc}.3gppnetwork.org</Identity></PublicIdentity>
+<InitialFilterCriteria><Priority>1</Priority></InitialFilterCriteria>`}
+
+	got := BuildCxUserData(sub, ifc, "001", "01")
+
+	if strings.Contains(got, "{imsi}") {
+		t.Fatalf("user data still has the {imsi} placeholder: %s", got)
+	}
+	for _, want := range []string{
+		"<PrivateID>" + impi + "</PrivateID>",
+		"sip:+15550100001@ims.mnc001.mcc001.3gppnetwork.org",
+		"tel:+15550100001",
+		"<InitialFilterCriteria>",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("user data lacks %q: %s", want, got)
+		}
+	}
+}
+
+func TestBuildCxUserDataKeepsIMSIIdentityWithIMSI(t *testing.T) {
+	imsi := "001010000000001"
+	sub := &models.IMSSubscriber{MSISDN: "15550100001", IMSI: &imsi}
+	ifc := &models.IFCProfile{XMLData: `<PublicIdentity><Identity>sip:{imsi}@ims.mnc{mnc}.mcc{mcc}.3gppnetwork.org</Identity></PublicIdentity>`}
+
+	if got := BuildCxUserData(sub, ifc, "001", "01"); !strings.Contains(got, "sip:001010000000001@ims.mnc001.mcc001.3gppnetwork.org") {
+		t.Fatalf("IMSI identity missing: %s", got)
+	}
+}
