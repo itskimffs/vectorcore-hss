@@ -1,3 +1,7 @@
+// Modified by itskimffs (2026-11), see NOTICE: SIP Digest for subscribers without a SIM.
+// This file is part of vectorcore-hss, licensed under the Apache License,
+// Version 2.0 (see LICENSE).
+
 package cx
 
 import "github.com/fiorix/go-diameter/v4/diam/datatype"
@@ -53,6 +57,14 @@ const (
 	avpUserAuthorizationType    = uint32(623)
 	avpConfidentialityKey       = uint32(625)
 	avpIntegrityKey             = uint32(626)
+	avpSIPDigestAuthenticate    = uint32(635)
+	// RFC 4590 (Diameter base vendor), inside SIP-Digest-Authenticate (TS 29.229 §6.3.36).
+	avpDigestRealm     = uint32(104)
+	avpDigestQoP       = uint32(110)
+	avpDigestAlgorithm = uint32(111)
+	avpDigestHA1       = uint32(121)
+
+	schemeSIPDigest = "SIP Digest"
 )
 
 // UAR request struct

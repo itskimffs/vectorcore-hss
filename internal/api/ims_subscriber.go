@@ -1,4 +1,4 @@
-// Modified by itskimffs (2026-11), see NOTICE: Sh repository data in the API and web UI.
+// Modified by itskimffs (2026-11), see NOTICE: Sh repository data in the API and web UI; SIP Digest for subscribers without a SIM.
 // This file is part of vectorcore-hss, licensed under the Apache License,
 // Version 2.0 (see LICENSE).
 
@@ -6,7 +6,10 @@ package api
 
 import (
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -141,6 +144,9 @@ func (s *Server) createIMSSubscriber(ctx context.Context, input *IMSSubscriberCr
 		return nil, huma.Error422UnprocessableEntity(err.Error(), err)
 	}
 	input.Body.MSISDN = msisdn
+	if err := prepareDigest(input.Body, nil); err != nil {
+		return nil, huma.Error422UnprocessableEntity(err.Error(), err)
+	}
 	input.Body.LastModified = time.Now().UTC().Format(time.RFC3339)
 	if err := s.db.WithContext(ctx).Create(input.Body).Error; err != nil {
 		return nil, huma.Error500InternalServerError("db error", err)
@@ -174,7 +180,8 @@ func (s *Server) getIMSSubscriberByIMSI(ctx context.Context, input *IMSSubscribe
 }
 
 func (s *Server) updateIMSSubscriber(ctx context.Context, input *IMSSubscriberUpdateInput) (*IMSSubscriberOutput, error) {
-	if err := s.db.WithContext(ctx).First(&models.IMSSubscriber{}, input.ID).Error; err != nil {
+	var old models.IMSSubscriber
+	if err := s.db.WithContext(ctx).First(&old, input.ID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, huma.Error404NotFound("not found", err)
 		}
@@ -185,6 +192,9 @@ func (s *Server) updateIMSSubscriber(ctx context.Context, input *IMSSubscriberUp
 		return nil, huma.Error422UnprocessableEntity(err.Error(), err)
 	}
 	input.Body.MSISDN = msisdn
+	if err := prepareDigest(input.Body, &old); err != nil {
+		return nil, huma.Error422UnprocessableEntity(err.Error(), err)
+	}
 	input.Body.LastModified = time.Now().UTC().Format(time.RFC3339)
 	input.Body.IMSSubscriberID = input.ID
 	if err := s.db.WithContext(ctx).Save(input.Body).Error; err != nil {
@@ -217,4 +227,61 @@ func (s *Server) deleteIMSSubscriber(ctx context.Context, input *IMSSubscriberID
 		s.geored.PublishOAMDel(geored.EventIMSSubDel, item.MSISDN)
 	}
 	return nil, nil
+}
+
+// prepareDigest checks a subscriber's SIP Digest fields before it is saved, and turns digest_password into
+// digest_ha1 = MD5(impi ":" realm ":" password), the realm being the IMPI's domain; the password itself is never
+// stored. On an update (old set), an impi or digest_ha1 left out keeps the stored one, so a client that does not know
+// them (such as the web UI's form) does not clear them; "" clears it. A new impi needs a new password or HA1, as the
+// HA1 covers the IMPI.
+func prepareDigest(sub, old *models.IMSSubscriber) error {
+	newSecret := sub.DigestPassword != "" || sub.DigestHA1 != nil
+	if old != nil {
+		if sub.IMPI == nil {
+			sub.IMPI = old.IMPI
+		}
+		if sub.DigestHA1 == nil && sub.DigestPassword == "" {
+			sub.DigestHA1 = old.DigestHA1
+		}
+	}
+	if sub.IMPI != nil {
+		impi := strings.TrimSpace(*sub.IMPI)
+		if impi == "" {
+			sub.IMPI = nil
+		} else {
+			at := strings.LastIndexByte(impi, '@')
+			if at <= 0 || at == len(impi)-1 || strings.ContainsAny(impi, " \t\"<>:;,") {
+				return errors.New("impi must be user@realm, such as 15550100101@ims.mnc001.mcc001.3gppnetwork.org")
+			}
+			sub.IMPI = &impi
+		}
+	}
+	if old != nil && sub.IMPI != nil && (old.IMPI == nil || *old.IMPI != *sub.IMPI) && !newSecret && sub.DigestHA1 != nil {
+		return errors.New("a new impi needs a new digest_password, as the HA1 covers the impi")
+	}
+	switch {
+	case sub.DigestPassword != "":
+		if sub.IMPI == nil {
+			return errors.New("digest_password needs an impi")
+		}
+		impi := *sub.IMPI
+		sum := md5.Sum([]byte(fmt.Sprintf("%s:%s:%s", impi, impi[strings.LastIndexByte(impi, '@')+1:], sub.DigestPassword)))
+		ha1 := hex.EncodeToString(sum[:])
+		sub.DigestHA1 = &ha1
+	case sub.DigestHA1 != nil:
+		ha1 := strings.ToLower(strings.TrimSpace(*sub.DigestHA1))
+		if ha1 == "" {
+			sub.DigestHA1 = nil
+			break
+		}
+		if _, err := hex.DecodeString(ha1); err != nil || len(ha1) != 32 {
+			return errors.New("digest_ha1 must be 32 hex digits")
+		}
+		sub.DigestHA1 = &ha1
+	}
+	sub.DigestPassword = ""
+	if sub.IMPI == nil {
+		sub.DigestHA1 = nil // the HA1 means nothing without its IMPI
+	}
+	return nil
 }

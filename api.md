@@ -1442,7 +1442,12 @@ IMS (IP Multimedia Subsystem) subscriber profile. Populated when Cx/Sh interface
 | `pcscf` | string | auto | Proxy CSCF URI (set by Cx UAR) |
 | `sh_profile` | string | no | Sh user profile XML blob (optional override) |
 | `xcap_profile` | string | no | XCAP profile XML blob |
+| `impi` | string | no | Own private identity (`user@realm`) for SIP Digest, for a subscriber without a SIM (unique) |
+| `digest_ha1` | string | no | SIP Digest HA1, 32 hex digits: MD5(`impi:realm:password`), the realm being the IMPI's domain |
+| `digest_password` | string | write only | Taken instead of `digest_ha1`: the HSS stores only the HA1 made from it |
 | `last_modified` | string | auto | RFC 3339 timestamp (auto-set) |
+
+> **SIP Digest (no SIM):** a subscriber with `impi` and `digest_ha1` registers with SIP Digest (TS 33.203 Annex N): the Cx MAA has the scheme `SIP Digest` and SIP-Digest-Authenticate (realm, MD5, qop auth, HA1), and the S-CSCF makes the nonce and checks the response itself. The MAR is answered so only when the User-Name is that `impi`; a UAR with another private identity gets DIAMETER_ERROR_IDENTITIES_DONT_MATCH. Everyone else keeps AKA. On a PUT, `impi` and `digest_ha1` left out keep the stored ones and `"impi": ""` ends SIP Digest; a new `impi` needs a new `digest_password` (or `digest_ha1`).
 
 > **IFC:** The `ifc_profile_id` field links to an `ifc_profile` record containing the Initial Filter Criteria XML. The Cx SAR and Sh UDR handlers use this to generate 3GPP TS 29.328-compliant Sh-Data XML dynamically at query time. Set `ifc_profile_id` to `null` for subscribers without IFC.
 

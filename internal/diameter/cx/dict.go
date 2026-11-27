@@ -1,3 +1,7 @@
+// Modified by itskimffs (2026-11), see NOTICE: SIP Digest for subscribers without a SIM.
+// This file is part of vectorcore-hss, licensed under the Apache License,
+// Version 2.0 (see LICENSE).
+
 package cx
 
 import (
@@ -198,6 +202,7 @@ const dictXML = `<?xml version="1.0" encoding="UTF-8"?>
         <rule avp="SIP-Authentication-Context" required="false" max="1"/>
         <rule avp="Confidentiality-Key" required="false" max="1"/>
         <rule avp="Integrity-Key" required="false" max="1"/>
+        <rule avp="SIP-Digest-Authenticate" required="false" max="1"/>
       </data>
     </avp>
     <avp name="SIP-Item-Number" code="613" must="M,V" must-not="-" may-encrypt="N" vendor-id="10415">
@@ -241,6 +246,26 @@ const dictXML = `<?xml version="1.0" encoding="UTF-8"?>
     </avp>
     <avp name="Integrity-Key" code="626" must="M,V" must-not="-" may-encrypt="N" vendor-id="10415">
       <data type="OctetString"/>
+    </avp>
+    <avp name="SIP-Digest-Authenticate" code="635" must="M,V" must-not="-" may-encrypt="N" vendor-id="10415">
+      <data type="Grouped">
+        <rule avp="Digest-Realm" required="true" max="1"/>
+        <rule avp="Digest-Algorithm" required="false" max="1"/>
+        <rule avp="Digest-QoP" required="false" max="1"/>
+        <rule avp="Digest-HA1" required="false" max="1"/>
+      </data>
+    </avp>
+    <avp name="Digest-Realm" code="104" must="M" must-not="V" may-encrypt="N">
+      <data type="UTF8String"/>
+    </avp>
+    <avp name="Digest-QoP" code="110" must="M" must-not="V" may-encrypt="N">
+      <data type="UTF8String"/>
+    </avp>
+    <avp name="Digest-Algorithm" code="111" must="M" must-not="V" may-encrypt="N">
+      <data type="UTF8String"/>
+    </avp>
+    <avp name="Digest-HA1" code="121" must="M" must-not="V" may-encrypt="N">
+      <data type="UTF8String"/>
     </avp>
     <avp name="User-Authorization-Type" code="623" must="M,V" must-not="-" may-encrypt="N" vendor-id="10415">
       <data type="Enumerated">

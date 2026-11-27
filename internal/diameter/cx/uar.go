@@ -1,3 +1,7 @@
+// Modified by itskimffs (2026-11), see NOTICE: SIP Digest for subscribers without a SIM.
+// This file is part of vectorcore-hss, licensed under the Apache License,
+// Version 2.0 (see LICENSE).
+
 package cx
 
 import (
@@ -42,6 +46,11 @@ func (h *Handlers) UAR(conn diam.Conn, msg *diam.Message) (*diam.Message, error)
 	}
 	if err != nil {
 		return avputil.ConstructFailureAnswer(msg, uar.SessionID, h.originHost, h.originRealm, diam.UnableToComply), err
+	}
+	// A subscriber with its own private identity (SIP Digest) only registers with it (TS 29.228 §6.1.1).
+	if sub.IMPI != nil && *sub.IMPI != "" && string(uar.UserName) != "" && string(uar.UserName) != *sub.IMPI {
+		h.log.Warn("cx: UAR private identity does not match", zap.String("user", string(uar.UserName)), zap.String("identity", identity))
+		return avputil.ConstructFailureAnswer(msg, uar.SessionID, h.originHost, h.originRealm, DiameterErrorIdentitiesNotMatch), nil
 	}
 
 	// Treat empty string the same as nil — a leftover from a failed SAR.

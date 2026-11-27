@@ -1,3 +1,7 @@
+// Modified by itskimffs (2026-11), see NOTICE: SIP Digest for subscribers without a SIM.
+// This file is part of vectorcore-hss, licensed under the Apache License,
+// Version 2.0 (see LICENSE).
+
 package ims
 
 import (
@@ -28,6 +32,9 @@ func BuildCxUserData(sub *models.IMSSubscriber, ifc *models.IFCProfile, mcc, mnc
 	}
 	domain := imsDomain(mcc, mnc)
 	privateID := fmt.Sprintf("%s@%s", imsi, domain)
+	if sub.IMPI != nil && *sub.IMPI != "" {
+		privateID = *sub.IMPI // SIP Digest: its own private identity
+	}
 
 	ifcContent := renderTemplate(sub, ifc, mcc, mnc)
 
