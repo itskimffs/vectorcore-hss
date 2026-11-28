@@ -13,6 +13,7 @@ const (
 	// Cx success Experimental-Result-Codes (3GPP TS 29.229 §6.2)
 	DiameterFirstRegistration      = uint32(2001)
 	DiameterSubsequentRegistration = uint32(2002)
+	DiameterUnregisteredService    = uint32(2003)
 
 	// Cx error result codes (3GPP TS 29.229)
 	DiameterErrorUserUnknown           = uint32(5001)
