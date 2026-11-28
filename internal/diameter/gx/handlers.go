@@ -26,6 +26,9 @@ type Handlers struct {
 	// timeout bounds the database context deadline for each CCR handler
 	// call. Configurable via hss.Timeouts.GxSeconds.
 	timeout time.Duration
+	// onSessionEnd runs after a CCR-T, with the ended Gx session's Session-Id,
+	// so Rx can abort the AF sessions bound to it.
+	onSessionEnd func(gxSessionID string)
 }
 
 func NewHandlers(cfg *config.Config, store repository.Repository, log *zap.Logger, peers PeerLookup) *Handlers {
@@ -43,6 +46,12 @@ func NewHandlers(cfg *config.Config, store repository.Repository, log *zap.Logge
 		tftHandling: cfg.PCRF.TFTHandling,
 		timeout:     timeout,
 	}
+}
+
+// WithOnSessionEnd sets what runs when an IP-CAN session ends (CCR-T).
+func (h *Handlers) WithOnSessionEnd(f func(gxSessionID string)) *Handlers {
+	h.onSessionEnd = f
+	return h
 }
 
 // WithGeored attaches a GeoRed publisher to the Gx handler.

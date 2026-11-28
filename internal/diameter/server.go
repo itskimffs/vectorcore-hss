@@ -193,6 +193,7 @@ func NewServer(cfg *config.Config, store repository.Repository, log *zap.Logger)
 	s.shH = shH
 	swxH := swx.NewHandlers(cfg, store, log, ct)
 	rxH := rx.NewHandlers(cfg, store, log, ct)
+	gxH.WithOnSessionEnd(rxH.GxSessionEnded)
 	slhH := slh.NewHandlers(cfg, store, log)
 	zhH := zh.NewHandlers(cfg, store, log)
 	// Admission control: bounds how many S6a and Gx handler executions may
@@ -299,7 +300,12 @@ func NewServer(cfg *config.Config, store repository.Repository, log *zap.Logger)
 
 	// "ASA" is the library's local dispatch alias for the answer to command
 	// 8388648. Internally we treat this as ALA per TS 29.338 naming.
+	// Rx's Abort-Session-Answer (command 274) has the same alias.
 	machine.HandleFunc("ASA", func(conn diam.Conn, msg *diam.Message) {
+		if msg.Header.CommandCode == 274 {
+			rxH.ASA(conn, msg)
+			return
+		}
 		s6cH.ALA(conn, msg)
 	})
 

@@ -69,6 +69,10 @@ func (h *Handlers) CCR(conn diam.Conn, msg *diam.Message) (*diam.Message, error)
 		if termIMSI := extractIMSI(ccr.SubscriptionIDs); termIMSI != "" {
 			_ = h.store.DeleteEmergencySubscriberByIMSI(ctx, termIMSI)
 		}
+		if h.onSessionEnd != nil {
+			// The AF sessions bound to it end too (TS 29.213); off this goroutine, so the CCA is not held.
+			go h.onSessionEnd(sessionID)
+		}
 		ans.NewAVP(avp.ResultCode, avp.Mbit, 0, datatype.Unsigned32(diam.Success))
 		return ans, nil
 	}
