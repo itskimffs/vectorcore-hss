@@ -208,6 +208,8 @@ func (h *Handlers) AAR(conn diam.Conn, msg *diam.Message) (*diam.Message, error)
 		pgwPeer:     pgwPeer,
 		pgwRealm:    pgwRealm,
 		ruleNames:   ruleNames,
+		afHost:      string(aar.OriginHost),
+		afRealm:     string(aar.OriginRealm),
 	}
 	h.mu.Unlock()
 

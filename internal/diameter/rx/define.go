@@ -131,4 +131,6 @@ type rxSession struct {
 	pgwPeer     string // ServingPGWPeer → connTracker key
 	pgwRealm    string // ServingPGWRealm
 	ruleNames   []string
+	afHost      string // the AF's Origin-Host (the P-CSCF), for an ASR
+	afRealm     string
 }
